@@ -66,7 +66,7 @@ pub struct Kind {
     pub id: &'static str,
     pub label: &'static str,
     pub about: &'static str,
-    pub icon: &'static str,
+    icon: Icon,
     /// an account, not a server
     pub cloud: bool,
     /// signs in on a web page
@@ -78,7 +78,23 @@ pub struct Kind {
     pub note: &'static str,
 }
 
-const CLOUD: &str = "weather-overcast-symbolic";
+#[derive(Debug, PartialEq)]
+enum Icon {
+    Named(&'static str),
+    /// an image file, see logos/README.md
+    Logo(&'static [u8]),
+}
+
+impl Kind {
+    /// The logo of a service, or what stands for this kind of server.
+    pub fn icon(&self) -> gio::Icon {
+        match self.icon {
+            Icon::Logo(file) => gio::BytesIcon::new(&glib::Bytes::from_static(file)).upcast(),
+            Icon::Named(name) => gio::ThemedIcon::new(name).upcast(),
+        }
+    }
+}
+
 const USER: Field = field("user", "User Name", Input::Text);
 const PASS: Field = field("pass", "Password", Input::Secret);
 const PORT: Field = field("port", "Port", Input::Text).more();
@@ -87,46 +103,46 @@ const HOST: Field = field("host", "Address", Input::Text).needed();
 
 pub static KINDS: &[Kind] = &[
     Kind {
-        id: "drive", label: "Google Drive", about: "", icon: CLOUD, cloud: true, browser: true, backend: "drive", fixed: &[("scope", "drive")],
+        id: "drive", label: "Google Drive", about: "", icon: Icon::Logo(include_bytes!("../logos/drive.svg")), cloud: true, browser: true, backend: "drive", fixed: &[("scope", "drive")],
         fields: &[field("client_id", "Own Client ID", Input::Text).more(), field("client_secret", "Client Secret", Input::Secret).more()],
         note: "You sign in through rclone, the program that reaches your files. Google is closing the sign-in all users of rclone share. If Google refuses it, make a client ID of your own and fill it in under More.",
     },
-    Kind { id: "dropbox", label: "Dropbox", about: "", icon: CLOUD, cloud: true, browser: true, backend: "dropbox", fixed: &[], fields: &[], note: "" },
-    Kind { id: "onedrive", label: "OneDrive", about: "", icon: CLOUD, cloud: true, browser: true, backend: "onedrive", fixed: &[], fields: &[], note: "" },
+    Kind { id: "dropbox", label: "Dropbox", about: "", icon: Icon::Logo(include_bytes!("../logos/dropbox.svg")), cloud: true, browser: true, backend: "dropbox", fixed: &[], fields: &[], note: "" },
+    Kind { id: "onedrive", label: "OneDrive", about: "", icon: Icon::Logo(include_bytes!("../logos/onedrive.svg")), cloud: true, browser: true, backend: "onedrive", fixed: &[], fields: &[], note: "" },
     Kind {
-        id: "iclouddrive", label: "iCloud Drive", about: "Experimental", icon: CLOUD, cloud: true, browser: false, backend: "iclouddrive", fixed: &[("service", "drive")],
+        id: "iclouddrive", label: "iCloud Drive", about: "Experimental", icon: Icon::Logo(include_bytes!("../logos/iclouddrive.png")), cloud: true, browser: false, backend: "iclouddrive", fixed: &[("service", "drive")],
         fields: &[field("apple_id", "Apple Account", Input::Text).needed(), field("password", "Password", Input::Secret).needed()],
         note: "Apple sends a code to one of your devices, and asks for a new one about every month. Apple has no official way in for other systems, so this can stop working.",
     },
     Kind {
-        id: "mega", label: "MEGA", about: "", icon: CLOUD, cloud: true, browser: false, backend: "mega", fixed: &[],
+        id: "mega", label: "MEGA", about: "", icon: Icon::Logo(include_bytes!("../logos/mega.svg")), cloud: true, browser: false, backend: "mega", fixed: &[],
         fields: &[field("user", "Email", Input::Text).needed(), field("pass", "Password", Input::Secret).needed(), field("2fa", "Code from Your Authenticator App", Input::Text).more()],
         note: "",
     },
-    Kind { id: "pcloud", label: "pCloud", about: "", icon: CLOUD, cloud: true, browser: true, backend: "pcloud", fixed: &[], fields: &[], note: "" },
-    Kind { id: "box", label: "Box", about: "", icon: CLOUD, cloud: true, browser: true, backend: "box", fixed: &[], fields: &[], note: "" },
+    Kind { id: "pcloud", label: "pCloud", about: "", icon: Icon::Logo(include_bytes!("../logos/pcloud.png")), cloud: true, browser: true, backend: "pcloud", fixed: &[], fields: &[], note: "" },
+    Kind { id: "box", label: "Box", about: "", icon: Icon::Logo(include_bytes!("../logos/box.svg")), cloud: true, browser: true, backend: "box", fixed: &[], fields: &[], note: "" },
     Kind {
-        id: "nextcloud", label: "Nextcloud", about: "Your own or somebody's server", icon: CLOUD, cloud: true, browser: false, backend: "webdav", fixed: &[("vendor", "nextcloud")],
+        id: "nextcloud", label: "Nextcloud", about: "Your own or somebody's server", icon: Icon::Logo(include_bytes!("../logos/nextcloud.svg")), cloud: true, browser: false, backend: "webdav", fixed: &[("vendor", "nextcloud")],
         fields: &[field("url", "Address", Input::Text).needed(), field("user", "User Name", Input::Text).needed(), field("pass", "Password", Input::Secret).needed()],
         note: "Better than your password: make an app password in Nextcloud's security settings. With two-step sign-in it is the only way.",
     },
     Kind {
-        id: "ssh", label: "SSH", about: "Files on another computer, encrypted (SFTP)", icon: "network-server-symbolic", cloud: false, browser: false, backend: "sftp", fixed: &[("pin_host_key", "true")],
+        id: "ssh", label: "SSH", about: "Files on another computer, encrypted (SFTP)", icon: Icon::Named("network-server-symbolic"), cloud: false, browser: false, backend: "sftp", fixed: &[("pin_host_key", "true")],
         fields: &[HOST, USER, PASS, field("key_file", "Key File", Input::File).more(), field("key_file_pass", "Password of the Key", Input::Secret).more(), PORT, FOLDER],
         note: "Without a password it signs in with your SSH key.",
     },
     Kind {
-        id: "smb", label: "Windows Share", about: "Windows, Samba and most network drives (SMB)", icon: "network-workgroup-symbolic", cloud: false, browser: false, backend: "smb", fixed: &[],
+        id: "smb", label: "Windows Share", about: "Windows, Samba and most network drives (SMB)", icon: Icon::Named("network-workgroup-symbolic"), cloud: false, browser: false, backend: "smb", fixed: &[],
         fields: &[HOST, USER, PASS, field("domain", "Domain", Input::Text).more(), PORT, FOLDER],
         note: "Without a user name you are a guest.",
     },
     Kind {
-        id: "webdav", label: "WebDAV", about: "", icon: "folder-remote-symbolic", cloud: false, browser: false, backend: "webdav", fixed: &[("vendor", "other")],
+        id: "webdav", label: "WebDAV", about: "", icon: Icon::Named("folder-remote-symbolic"), cloud: false, browser: false, backend: "webdav", fixed: &[("vendor", "other")],
         fields: &[field("url", "Address", Input::Text).needed(), USER, PASS, FOLDER],
         note: "",
     },
     Kind {
-        id: "ftp", label: "FTP", about: "Not encrypted, unless the server can", icon: "folder-remote-symbolic", cloud: false, browser: false, backend: "ftp", fixed: &[],
+        id: "ftp", label: "FTP", about: "Not encrypted, unless the server can", icon: Icon::Named("folder-remote-symbolic"), cloud: false, browser: false, backend: "ftp", fixed: &[],
         fields: &[HOST, USER, PASS, field("explicit_tls", "Encrypt", Input::Switch), PORT, FOLDER],
         note: "Without encryption others on the network can read your password and files.",
     },
@@ -841,6 +857,13 @@ mod tests {
         assert_eq!(free_name("Dropbox", &["Dropbox".into(), "Dropbox 2".into()]), "Dropbox 3");
         assert_eq!(free_name("../..", &[]), "Server");
         assert_eq!(mounted("Google\\040Drive /run/user/1/splash-files/Google\\040Drive fuse.rclone rw 0 0\n/dev/sda1 / ext4 rw 0 0\n"), [PathBuf::from("/run/user/1/splash-files/Google Drive")]);
+    }
+
+    #[test]
+    fn logos() {
+        let own: std::collections::HashSet<_> = KINDS.iter().filter_map(|k| if let Icon::Logo(f) = k.icon { Some(f) } else { None }).collect();
+        assert_eq!(own.len(), KINDS.iter().filter(|k| k.cloud).count());
+        assert!(KINDS.iter().all(|k| k.cloud == k.icon().is::<gio::BytesIcon>()));
     }
 
     #[test]

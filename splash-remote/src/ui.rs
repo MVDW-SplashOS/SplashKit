@@ -71,7 +71,7 @@ pub fn choose(parent: &impl IsA<gtk::Widget>, title: &str, kinds: impl Iterator<
     let group = adw::PreferencesGroup::new();
     for k in kinds {
         let row = adw::ActionRow::builder().title(k.label).subtitle(k.about).activatable(true).build();
-        row.add_prefix(&gtk::Image::from_icon_name(k.icon));
+        row.add_prefix(&gtk::Image::builder().gicon(&k.icon()).pixel_size(24).build());
         row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         let (dialog, n, done) = (d.downgrade(), nav.downgrade(), done.clone());
         row.connect_activated(move |_| {
@@ -93,7 +93,7 @@ pub fn choose(parent: &impl IsA<gtk::Widget>, title: &str, kinds: impl Iterator<
             for Nearby { name, at } in found {
                 let k = crate::kind(at.kind);
                 let row = adw::ActionRow::builder().title(glib::markup_escape_text(&name)).subtitle(format!("{} · {}", k.label, at.host)).activatable(true).build();
-                row.add_prefix(&gtk::Image::from_icon_name(k.icon));
+                row.add_prefix(&gtk::Image::builder().gicon(&k.icon()).pixel_size(24).build());
                 row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
                 let (dialog, n, done) = (dialog.clone(), n.clone(), done.clone());
                 row.connect_activated(move |_| {
