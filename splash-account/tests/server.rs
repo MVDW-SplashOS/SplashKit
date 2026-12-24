@@ -3,7 +3,7 @@
 //! (with SIGN_UP=open; without the variable there is nothing to do)
 use gtk::glib;
 use serde_json::json;
-use splash_account::sync::{apps_of, as_value, for_device, remember, sync, App, Memory, Thing};
+use splash_account::sync::{There, apps_of, as_value, for_device, remember, sync, App, Memory, Thing};
 use splash_account::{Me, Session, Wrong};
 use std::{cell::RefCell, rc::Rc};
 
@@ -116,6 +116,37 @@ fn shared() {
             b.received(&sent[0]).await.unwrap();
             assert!(for_device(&b.items(0).await.unwrap().1, id).is_empty());
         }
+
+        // followed from the phone: it arrives, or cannot
+        let has = |app: &'static str| { let a = &a; async move { a.shelves().await.unwrap().remove(0).has(app) } };
+        assert_eq!((has("org.gimp.GIMP").await, has("org.example.New").await), (There::Installed, There::No));
+        a.send_apps(&["org.example.New", "org.example.Bad"], id, "Phone").await.unwrap();
+        assert!(matches!(has("org.example.New").await, There::Waiting(s) if s.from == "Phone"));
+        let started = std::time::Instant::now();
+        let work = async {
+            // it hears of a change without asking again and again
+            let (clock, items) = b.changes(0, 25).await.unwrap();
+            let sent = for_device(&items, id);
+            for s in &sent {
+                if s.app == "org.example.New" { b.received(s).await.unwrap() } else { b.refused(s).await.unwrap() }
+            }
+            let (list, version) = (as_value(&[("org.example.New".into(), "New".into())]), items.iter().find(|i| i.id == b.id(&apps_of(id))).unwrap().version);
+            glib::timeout_future(std::time::Duration::from_millis(300)).await;
+            b.put(&apps_of(id), version, Some(&list)).await.unwrap();
+            assert!(b.changes(clock, 25).await.unwrap().0 > clock);
+        };
+        let follow = glib::spawn_future_local({ let a = a.clone(); async move { a.arrives("org.example.New", id, 1).await } });
+        work.await;
+        let (new, bad) = (follow.await.unwrap(), a.arrives("org.example.Bad", id, 1).await);
+        assert_eq!((new, bad), (Ok(Some(true)), Ok(Some(false))));
+        assert!(started.elapsed().as_secs() < 10);
+        // what failed no longer waits there, can be tried again, and be called off
+        assert!(for_device(&b.items(0).await.unwrap().1, id).is_empty());
+        assert_eq!(has("org.example.Bad").await, There::Failed);
+        a.send_app("org.example.Bad", id, "Phone").await.unwrap();
+        let There::Waiting(s) = has("org.example.Bad").await else { panic!("it was sent again") };
+        a.received(&s).await.unwrap();
+        assert_eq!(has("org.example.Bad").await, There::No);
 
         // the apps of a computer that is gone come back on a new one
         let apps = |ids: &[&str]| ids.iter().map(|i| (i.to_string(), i.to_string())).collect::<Vec<App>>();

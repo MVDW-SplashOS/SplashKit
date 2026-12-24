@@ -12,5 +12,5 @@ mod pages;
 mod session;
 pub mod sync;
 
-pub use pages::{Account, Host, STYLE};
+pub use pages::{ago, Account, Host, STYLE};
 pub use session::{Device, Item, Me, Session, Wrong};

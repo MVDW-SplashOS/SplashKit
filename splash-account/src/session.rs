@@ -236,7 +236,14 @@ impl Session {
 
     /// What changed after `since`, and where that ends: `since` for the next time.
     pub async fn items(&self, since: i64) -> Result<(i64, Vec<Item>), Wrong> {
-        let a = self.ask("GET", &format!("/items?since={since}"), None).await?;
+        self.changes(since, 0).await
+    }
+
+    /// The same, but waits for a change when there is none yet: at most `wait`
+    /// seconds, and 25 of them.
+    pub async fn changes(&self, since: i64, wait: u32) -> Result<(i64, Vec<Item>), Wrong> {
+        // a request as a whole may take 30 seconds
+        let a = self.ask("GET", &format!("/items?since={since}&wait={}", wait.min(25)), None).await?;
         let one = |i: &Value| {
             let id = i["id"].as_str()?.to_string();
             let is = match i["data"].as_str() {

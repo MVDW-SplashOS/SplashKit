@@ -23,6 +23,12 @@ pub trait Host {
     fn load(&self) -> Option<Session>;
     /// Somebody signed in, or out; or changed something.
     fn save(&self, s: Option<&Session>);
+    /// Whether to propose to stay signed in; None: always, without asking.
+    fn stays(&self) -> Option<bool> {
+        None
+    }
+    /// What somebody chose, before `save`.
+    fn stay(&self, _on: bool) {}
 }
 
 type Later<T> = Pin<Box<dyn Future<Output = T>>>;
@@ -38,6 +44,10 @@ pub struct Account {
     pub safety: adw::PreferencesGroup,
     rows: RefCell<Vec<adw::ActionRow>>,
     listed: RefCell<Vec<adw::ActionRow>>,
+    /// where the dialogs are when the rows are not on the screen
+    over: glib::WeakRef<gtk::Widget>,
+    /// when somebody signed in
+    then: RefCell<Option<Box<dyn FnOnce()>>>,
 }
 
 fn button(label: &str, class: &str) -> gtk::Button {
@@ -65,8 +75,8 @@ fn toast(near: &impl IsA<gtk::Widget>, text: &str) {
     }
 }
 
-/// How long ago, in words.
-fn ago(seen: i64) -> String {
+/// How long ago a device was there, in words.
+pub fn ago(seen: i64) -> String {
     let s = (glib::real_time() / 1_000_000 - seen).max(0);
     match (s / 60, s / 3600, s / 86400) {
         (0..=14, ..) => "Active now".into(),
@@ -94,6 +104,9 @@ fn form(title: &str, about: &str, fields: &[(&str, bool, &str)], action: &str, c
     let entries: Vec<adw::EntryRow> = fields.iter().map(|(t, secret, with)| {
         let e: adw::EntryRow = if *secret { adw::PasswordEntryRow::new().upcast() } else { adw::EntryRow::new() };
         e.set_title(t);
+        if *t == "Email Address" {
+            e.set_input_purpose(gtk::InputPurpose::Email);
+        }
         e.set_text(with);
         group.add(&e);
         e
@@ -193,6 +206,8 @@ impl Account {
             safety: group("Security", ""),
             rows: RefCell::default(),
             listed: RefCell::default(),
+            over: glib::WeakRef::new(),
+            then: RefCell::default(),
         });
         a.make_safety();
         a.show();
@@ -229,7 +244,38 @@ impl Account {
 
     /// Where the reader is: `safety` may be in a dialog over `who`.
     fn say(&self, text: &str) {
-        toast(if self.safety.is_mapped() { &self.safety } else { &self.who }, text);
+        if self.safety.is_mapped() { toast(&self.safety, text) } else { toast(&self.place(), text) }
+    }
+
+    fn place(&self) -> gtk::Widget {
+        self.over.upgrade().filter(|_| !self.who.is_mapped()).unwrap_or_else(|| self.who.clone().upcast())
+    }
+
+    /// Signing in from another page: the dialogs come over `over`, and `then`
+    /// goes on when somebody signed in.
+    pub fn sign_in_over(self: &Rc<Self>, over: &impl IsA<gtk::Widget>, new: bool, then: impl FnOnce() + 'static) {
+        self.over.set(Some(over.upcast_ref()));
+        self.then.replace(Some(Box::new(then)));
+        if new { self.ask_create() } else { self.ask_sign_in() }
+    }
+
+    /// When the dialog is away.
+    fn go_on(&self) {
+        if let Some(f) = self.then.take() {
+            glib::timeout_add_local_once(std::time::Duration::from_millis(300), f);
+        }
+    }
+
+    /// Whether to stay signed in, above the button.
+    fn ask_to_stay(&self, f: &Form) {
+        let Some(on) = self.host.stays() else { return };
+        self.host.stay(on);
+        let r = adw::SwitchRow::builder().title("Stay Signed In").subtitle("Not on a device of somebody else").active(on).build();
+        let host = self.host.clone();
+        r.connect_active_notify(move |r| host.stay(r.is_active()));
+        let g = adw::PreferencesGroup::new();
+        g.add(&r);
+        f.page.insert_child_after(&g, f.page.first_child().as_ref());
     }
 
     fn wrong(&self, e: Wrong) {
@@ -345,16 +391,20 @@ impl Account {
             Ok(())
         });
         let about = "The password never leaves this device. The server keeps what is in your account without being able to read it.";
-        form("Create Account", about, &[("Email Address", false, ""), ("Your Name", false, ""), ("Password", true, ""), ("Password Again", true, "")], "Create Account", "suggested-action", go).dialog.present(Some(&self.who));
+        let f = form("Create Account", about, &[("Email Address", false, ""), ("Your Name", false, ""), ("Password", true, ""), ("Password Again", true, "")], "Create Account", "suggested-action", go);
+        self.ask_to_stay(&f);
+        f.dialog.present(Some(&self.place()));
     }
 
     pub fn ask_sign_in(self: &Rc<Self>) {
         let go = self.go(|a, v| async move {
             let s = Session::sign_in(&a.host.server(), &v[0], &v[1], &a.host.me()).await.map_err(|e| e.to_string())?;
             a.set(Some(s));
+            a.go_on();
             Ok(())
         });
         let f = form("Sign In", "", &[("Email Address", false, ""), ("Password", true, "")], "Sign In", "suggested-action", go);
+        self.ask_to_stay(&f);
         let forgot = button("Forgot Your Password?", "flat");
         forgot.set_halign(gtk::Align::Center);
         let (me, d) = (self.me.clone(), f.dialog.downgrade());
@@ -367,7 +417,7 @@ impl Account {
         let g = adw::PreferencesGroup::new();
         g.add(&forgot);
         f.page.append(&g);
-        f.dialog.present(Some(&self.who));
+        f.dialog.present(Some(&self.place()));
     }
 
     fn ask_rescue(self: &Rc<Self>) {
@@ -375,10 +425,13 @@ impl Account {
             fine(&v[2], &v[3])?;
             let s = Session::rescue(&a.host.server(), &v[0], &v[1], &v[2], &a.host.me()).await.map_err(|e| e.to_string())?;
             a.set(Some(s));
+            a.go_on();
             Ok(())
         });
         let about = "With the recovery code you got when you made the account. Without it nobody can open the account, and we cannot either. On a device that is still signed in you can see everything that is in it.";
-        form("Forgot Password", about, &[("Email Address", false, ""), ("Recovery Code", false, ""), ("New Password", true, ""), ("New Password Again", true, "")], "Set New Password", "suggested-action", go).dialog.present(Some(&self.who));
+        let f = form("Forgot Password", about, &[("Email Address", false, ""), ("Recovery Code", false, ""), ("New Password", true, ""), ("New Password Again", true, "")], "Set New Password", "suggested-action", go);
+        self.ask_to_stay(&f);
+        f.dialog.present(Some(&self.place()));
     }
 
     fn ask_name(self: &Rc<Self>) {
@@ -389,7 +442,7 @@ impl Account {
             a.set(Some(s));
             Ok(())
         });
-        form("Your Name", "", &[("Name", false, &s.name)], "Save", "suggested-action", go).dialog.present(Some(&self.who));
+        form("Your Name", "", &[("Name", false, &s.name)], "Save", "suggested-action", go).dialog.present(Some(&self.place()));
     }
 
     fn ask_password(self: &Rc<Self>) {
@@ -401,7 +454,7 @@ impl Account {
             a.say("The password is changed");
             Ok(())
         });
-        form("Change Password", "Your other devices have to sign in again.", &[("Password", true, ""), ("New Password", true, ""), ("New Password Again", true, "")], "Change Password", "suggested-action", go).dialog.present(Some(&self.who));
+        form("Change Password", "Your other devices have to sign in again.", &[("Password", true, ""), ("New Password", true, ""), ("New Password Again", true, "")], "Change Password", "suggested-action", go).dialog.present(Some(&self.place()));
     }
 
     fn ask_code(self: &Rc<Self>) {
@@ -410,7 +463,7 @@ impl Account {
             a.show_code(&code);
             Ok(())
         });
-        form("New Recovery Code", "The old one no longer works after this.", &[("Password", true, "")], "Make a New Code", "suggested-action", go).dialog.present(Some(&self.who));
+        form("New Recovery Code", "The old one no longer works after this.", &[("Password", true, "")], "Make a New Code", "suggested-action", go).dialog.present(Some(&self.place()));
     }
 
     fn ask_delete(self: &Rc<Self>) {
@@ -420,7 +473,7 @@ impl Account {
             a.say("The account is deleted");
             Ok(())
         });
-        form("Delete Account", "The account and everything in it goes away for good. What is on your devices stays there.", &[("Password", true, "")], "Delete Account", "destructive-action", go).dialog.present(Some(&self.who));
+        form("Delete Account", "The account and everything in it goes away for good. What is on your devices stays there.", &[("Password", true, "")], "Delete Account", "destructive-action", go).dialog.present(Some(&self.place()));
     }
 
     fn ask_put_out(self: &Rc<Self>, d: &Device) {
@@ -439,7 +492,7 @@ impl Account {
                 }
             });
         });
-        q.present(Some(&self.who));
+        q.present(Some(&self.place()));
     }
 
     fn sign_out(self: &Rc<Self>) {
@@ -476,7 +529,9 @@ impl Account {
         d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
         // not by accident
         d.set_can_close(false);
-        d.present(Some(&self.who));
+        let me = self.me.clone();
+        d.connect_response(None, move |_, _| if let Some(a) = me.upgrade() { a.go_on() });
+        d.present(Some(&self.place()));
     }
 }
 

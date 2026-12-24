@@ -173,18 +173,25 @@ pub struct Sent {
     pub app: String,
     /// the device it was sent from
     pub from: String,
+    /// that device tried, and could not install it
+    pub failed: bool,
     item: String,
     version: i64,
 }
 
-/// The apps that were sent to a device.
-pub fn for_device(items: &[Item], device: i64) -> Vec<Sent> {
+/// Every app that was sent to a device and is not there yet.
+fn sent(items: &[Item], device: i64) -> Vec<Sent> {
     let here = sent_to(device);
     items.iter().filter_map(|i| {
         let (name, v) = i.is.as_ref()?;
         let app = name.strip_prefix(&here)?;
-        gtk::gio::Application::id_is_valid(app).then(|| Sent { app: app.into(), from: v["from"].as_str().unwrap_or("").into(), item: name.clone(), version: i.version })
+        gtk::gio::Application::id_is_valid(app).then(|| Sent { app: app.into(), from: v["from"].as_str().unwrap_or("").into(), failed: v["failed"] == true, item: name.clone(), version: i.version })
     }).collect()
+}
+
+/// The apps that wait to be installed on a device.
+pub fn for_device(items: &[Item], device: i64) -> Vec<Sent> {
+    sent(items, device).into_iter().filter(|s| !s.failed).collect()
 }
 
 /// A device that apps can be sent to, and what it has.
@@ -192,6 +199,28 @@ pub fn for_device(items: &[Item], device: i64) -> Vec<Sent> {
 pub struct Shelf {
     pub device: Device,
     pub apps: Vec<App>,
+    /// what is on its way to it
+    pub sent: Vec<Sent>,
+}
+
+/// How it is with an app and a device.
+#[derive(Clone, Debug, PartialEq)]
+pub enum There {
+    No,
+    Waiting(Sent),
+    Failed,
+    Installed,
+}
+
+impl Shelf {
+    pub fn has(&self, app: &str) -> There {
+        match self.sent.iter().find(|s| s.app == app) {
+            _ if self.apps.iter().any(|a| a.0 == app) => There::Installed,
+            None => There::No,
+            Some(s) if s.failed => There::Failed,
+            Some(s) => There::Waiting(s.clone()),
+        }
+    }
 }
 
 impl Session {
@@ -201,7 +230,8 @@ impl Session {
         let (_, items) = self.items(0).await?;
         Ok(devices.into_iter().filter_map(|device| {
             let apps = list(Some(value(&items, &apps_of(device.id))?));
-            Some(Shelf { device, apps })
+            let sent = sent(&items, device.id);
+            Some(Shelf { device, apps, sent })
         }).collect())
     }
 
@@ -232,7 +262,7 @@ impl Session {
         let (_, items) = self.items(0).await?;
         for app in apps {
             let name = format!("{}{app}", sent_to(to));
-            if value(&items, &name).is_some() {
+            if value(&items, &name).is_some_and(|v| v["failed"] != true) {
                 continue;
             }
             // it may have been sent before
@@ -245,7 +275,53 @@ impl Session {
         Ok(())
     }
 
-    /// It is installed, or will never be.
+    /// Waits until an app that was sent to a device is there, or could not be
+    /// installed. None: not within `minutes`, or somebody called it off.
+    pub async fn arrives(&self, app: &str, to: i64, minutes: i64) -> Result<Option<bool>, Wrong> {
+        let (name, apps) = (format!("{}{app}", sent_to(to)), apps_of(to));
+        let now = || glib::monotonic_time() / 1_000_000;
+        let (end, mut since, mut gone) = (now() + minutes * 60, 0, 0);
+        while now() < end {
+            let asked = now();
+            let (clock, items) = match self.changes(since, 25).await {
+                // a phone that was put away for a moment
+                Err(Wrong::Offline) => {
+                    glib::timeout_future_seconds(5).await;
+                    continue;
+                }
+                r => r?,
+            };
+            since = clock;
+            if list(value(&items, &apps)).iter().any(|a| a.0 == app) {
+                return Ok(Some(true));
+            }
+            let id = self.id(&name);
+            match items.iter().find(|i| i.id == id).map(|i| i.is.as_ref()) {
+                Some(Some((_, v))) if v["failed"] == true => return Ok(Some(false)),
+                Some(None) => gone = now(),
+                _ => {}
+            }
+            // the device says a moment later that it has it
+            if gone > 0 && now() - gone > 60 {
+                return Ok(None);
+            }
+            // a server that does not wait
+            if items.is_empty() && now() - asked < 5 {
+                glib::timeout_future_seconds(5).await;
+            }
+        }
+        Ok(None)
+    }
+
+    /// It cannot be installed: whoever sent it sees that.
+    pub async fn refused(&self, s: &Sent) -> Result<(), Wrong> {
+        match self.put(&s.item, s.version, Some(&json!({ "from": s.from, "failed": true }))).await {
+            Err(Wrong::Changed) => Ok(()),
+            r => r.map(drop),
+        }
+    }
+
+    /// It is installed, or called off.
     pub async fn received(&self, s: &Sent) -> Result<(), Wrong> {
         match self.put(&s.item, s.version, None).await {
             Err(Wrong::Changed) => Ok(()),

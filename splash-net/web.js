@@ -6,6 +6,8 @@ addToLibrary({
       const p = data?.length ? _malloc(data.length) : 0;
       if (p) HEAPU8.set(data, p);
       _splash_net_done(id, a, b, p, data?.length ?? 0);
+      // the page runs GLib's main loop, and lets it sleep when nothing happens
+      Module.gdk?.wake();
     },
   },
   splash_net_js_ask__deps: ['$splashNet', '$UTF8ToString'],
