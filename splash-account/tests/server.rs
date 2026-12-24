@@ -3,7 +3,7 @@
 //! (with SIGN_UP=open; without the variable there is nothing to do)
 use gtk::glib;
 use serde_json::json;
-use splash_account::sync::{apps_of, for_device, sync, Memory, Thing};
+use splash_account::sync::{apps_of, as_value, for_device, remember, sync, App, Memory, Thing};
 use splash_account::{Me, Session, Wrong};
 use std::{cell::RefCell, rc::Rc};
 
@@ -107,6 +107,23 @@ fn shared() {
             b.received(&sent[0]).await.unwrap();
             assert!(for_device(&b.items(0).await.unwrap().1, id).is_empty());
         }
+
+        // the apps of a computer that is gone come back on a new one
+        let apps = |ids: &[&str]| ids.iter().map(|i| (i.to_string(), i.to_string())).collect::<Vec<App>>();
+        let had = apps(&["org.example.A", "org.example.B"]);
+        assert_eq!(b.missing().await.unwrap().map(|m| m.apps), Some(vec![]));
+        remember(&b, &b.items(0).await.unwrap().1, id, &had, &mut Vec::new()).await.unwrap();
+        b.sign_out().await.unwrap();
+        let n = Session::sign_in(&server, &email, "a long password", &me("New")).await.unwrap();
+        assert_eq!(n.missing().await.unwrap(), None);
+        let new = n.devices().await.unwrap().iter().find(|d| d.this).unwrap().id;
+        n.put(&apps_of(new), 0, Some(&as_value(&[]))).await.unwrap();
+        remember(&n, &n.items(0).await.unwrap().1, new, &[], &mut Vec::new()).await.unwrap();
+        assert_eq!(n.missing().await.unwrap().unwrap().apps, had);
+        n.send_apps(&["org.example.A"], new, "").await.unwrap();
+        assert_eq!(n.missing().await.unwrap().unwrap().apps, had[1..]);
+        n.forget_app("org.example.B").await.unwrap();
+        assert!(n.missing().await.unwrap().unwrap().apps.is_empty());
         a.delete("a long password").await.unwrap();
     })).unwrap();
 }

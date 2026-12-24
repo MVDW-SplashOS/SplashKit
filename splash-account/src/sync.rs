@@ -2,6 +2,9 @@
 //! account, a setting. [`sync`] makes it the same here and in the account, and
 //! remembers what it was, to know the next time who changed it.
 //!
+//! The account also remembers the apps somebody has, longer than the devices
+//! they were on: after a new install they can all come back. See [`remember`].
+//!
 //! An app is sent to a device by leaving an item for it; the device installs
 //! the app and takes the item away.
 
@@ -89,6 +92,77 @@ pub fn apps_of(device: i64) -> String {
     format!("apps/{device}")
 }
 
+/// The apps of somebody, wherever they are or were.
+const LIBRARY: &str = "library";
+
+/// An app: its id and its name.
+pub type App = (String, String);
+
+fn list(v: Option<&Value>) -> Vec<App> {
+    v.and_then(Value::as_array).into_iter().flatten().filter_map(|a| Some((a["id"].as_str()?.into(), a["name"].as_str()?.into()))).collect()
+}
+
+pub fn as_value(apps: &[App]) -> Value {
+    apps.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>().into()
+}
+
+fn value<'a>(items: &'a [Item], name: &str) -> Option<&'a Value> {
+    items.iter().filter_map(|i| i.is.as_ref()).find(|(n, _)| n == name).map(|(_, v)| v)
+}
+
+/// The library after a device went from `before` to `now`. Only what changed
+/// there: a device that is new takes nothing away, and what somebody took out
+/// of the library does not come back because it is still on a device.
+fn shelve(library: &[App], before: &[String], now: &[App], elsewhere: &[App]) -> Vec<App> {
+    let has = |all: &[App], id: &str| all.iter().any(|a| a.0 == id);
+    let mut new: Vec<App> = library.iter().filter(|a| has(now, &a.0) || !before.contains(&a.0) || has(elsewhere, &a.0)).cloned().collect();
+    for a in now {
+        if !before.contains(&a.0) && !has(&new, &a.0) {
+            new.push(a.clone());
+        }
+    }
+    new.sort_by_key(|a| (a.1.to_lowercase(), a.0.clone()));
+    new
+}
+
+/// Keeps the library: what was installed on this device since the last time
+/// goes in, what was removed goes out, unless another device has it. `before`
+/// are the ids of the last time, to be kept like [`Memory`]; `items` is what
+/// [`sync`] gave.
+pub async fn remember(s: &Session, items: &[Item], device: i64, now: &[App], before: &mut Vec<String>) -> Result<(), Wrong> {
+    let mut elsewhere = Vec::new();
+    if before.iter().any(|id| !now.iter().any(|a| a.0 == *id)) {
+        // devices that are signed out no longer count
+        for d in s.devices().await?.iter().filter(|d| d.id != device) {
+            elsewhere.extend(list(value(items, &apps_of(d.id))));
+        }
+    }
+    let old = list(value(items, LIBRARY));
+    let new = shelve(&old, before, now, &elsewhere);
+    if new != old {
+        match s.put(LIBRARY, version(s, items, LIBRARY), Some(&as_value(&new))).await {
+            Ok(_) => {}
+            // another device was first: the next time, with the same `before`
+            Err(Wrong::Changed) => return Ok(()),
+            Err(e) => return Err(e),
+        }
+    }
+    *before = now.iter().map(|a| a.0.clone()).collect();
+    Ok(())
+}
+
+fn version(s: &Session, items: &[Item], name: &str) -> i64 {
+    let id = s.id(name);
+    items.iter().find(|i| i.id == id).map_or(0, |i| i.version)
+}
+
+/// The apps of somebody that a device does not have.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Missing {
+    pub device: i64,
+    pub apps: Vec<App>,
+}
+
 fn sent_to(device: i64) -> String {
     format!("install/{device}/")
 }
@@ -117,8 +191,7 @@ pub fn for_device(items: &[Item], device: i64) -> Vec<Sent> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shelf {
     pub device: Device,
-    /// id and name
-    pub apps: Vec<(String, String)>,
+    pub apps: Vec<App>,
 }
 
 impl Session {
@@ -127,22 +200,49 @@ impl Session {
         let devices = self.devices().await?;
         let (_, items) = self.items(0).await?;
         Ok(devices.into_iter().filter_map(|device| {
-            let name = apps_of(device.id);
-            let v = items.iter().filter_map(|i| i.is.as_ref()).find(|(n, _)| *n == name).map(|(_, v)| v)?;
-            let apps = v.as_array().into_iter().flatten().filter_map(|a| Some((a["id"].as_str()?.into(), a["name"].as_str()?.into()))).collect();
+            let apps = list(Some(value(&items, &apps_of(device.id))?));
             Some(Shelf { device, apps })
         }).collect())
     }
 
+    /// What this device could get back. None: it does not share its apps, or
+    /// did not say yet which it has.
+    pub async fn missing(&self) -> Result<Option<Missing>, Wrong> {
+        let Some(device) = self.devices().await?.iter().find(|d| d.this).map(|d| d.id) else { return Ok(None) };
+        let (_, items) = self.items(0).await?;
+        let Some(here) = value(&items, &apps_of(device)) else { return Ok(None) };
+        let (here, waiting) = (list(Some(here)), for_device(&items, device));
+        let apps = list(value(&items, LIBRARY)).into_iter().filter(|a| !here.iter().any(|h| h.0 == a.0) && !waiting.iter().any(|w| w.app == a.0)).collect();
+        Ok(Some(Missing { device, apps }))
+    }
+
+    /// Out of the library; it stays where it is installed.
+    pub async fn forget_app(&self, app: &str) -> Result<(), Wrong> {
+        let (_, items) = self.items(0).await?;
+        let left: Vec<App> = list(value(&items, LIBRARY)).into_iter().filter(|a| a.0 != app).collect();
+        self.put(LIBRARY, version(self, &items, LIBRARY), Some(&as_value(&left))).await.map(drop)
+    }
+
     pub async fn send_app(&self, app: &str, to: i64, from: &str) -> Result<(), Wrong> {
-        let name = format!("{}{app}", sent_to(to));
-        let id = self.id(&name);
-        // it may have been sent before
-        let before = self.items(0).await?.1.into_iter().find(|i| i.id == id);
-        if before.as_ref().is_some_and(|i| i.is.is_some()) {
-            return Ok(());
+        self.send_apps(&[app], to, from).await
+    }
+
+    /// `from` is empty for a device that asks for itself.
+    pub async fn send_apps(&self, apps: &[&str], to: i64, from: &str) -> Result<(), Wrong> {
+        let (_, items) = self.items(0).await?;
+        for app in apps {
+            let name = format!("{}{app}", sent_to(to));
+            if value(&items, &name).is_some() {
+                continue;
+            }
+            // it may have been sent before
+            match self.put(&name, version(self, &items, &name), Some(&json!({ "from": from }))).await {
+                // by somebody else at the same time
+                Ok(_) | Err(Wrong::Changed) => {}
+                Err(e) => return Err(e),
+            }
         }
-        self.put(&name, before.map_or(0, |i| i.version), Some(&json!({ "from": from }))).await.map(drop)
+        Ok(())
     }
 
     /// It is installed, or will never be.
@@ -157,6 +257,27 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_library() {
+        let apps = |ids: &str| ids.split_whitespace().map(|i| (i.to_string(), i.to_string())).collect::<Vec<App>>();
+        let ids = |ids: &str| ids.split_whitespace().map(String::from).collect::<Vec<_>>();
+        for (library, before, now, elsewhere, after) in [
+            ("", "", "b a", "", "a b"),
+            // a new install takes nothing away
+            ("a b", "", "c", "", "a b c"),
+            ("a b", "", "", "", "a b"),
+            // installed, removed, removed but on another device
+            ("a", "a", "a b", "", "a b"),
+            ("a b", "a b", "a", "", "a"),
+            ("a b", "a b", "a", "b", "a b"),
+            // forgotten, and still there; removed and installed again
+            ("a", "a b", "a b", "", "a"),
+            ("a", "a", "a b", "", "a b"),
+        ] {
+            assert_eq!(shelve(&apps(library), &ids(before), &apps(now), &apps(elsewhere)), apps(after), "{library} / {before} / {now} / {elsewhere}");
+        }
+    }
 
     #[test]
     fn who_is_right() {
