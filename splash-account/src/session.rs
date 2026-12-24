@@ -22,6 +22,8 @@ pub enum Wrong {
     SignedOut,
     /// another device changed the same thing first
     Changed,
+    /// more than the server keeps
+    Full,
     Server,
 }
 
@@ -37,6 +39,7 @@ impl fmt::Display for Wrong {
             Wrong::Wait => "Too many tries. Wait a quarter of an hour.",
             Wrong::SignedOut => "This device was signed out. Sign in again.",
             Wrong::Changed => "Another device changed this at the same time. Try again.",
+            Wrong::Full => "There is no room for this in your account.",
             Wrong::Server => "Something went wrong on the server. Try again later.",
         })
     }
@@ -81,11 +84,13 @@ pub struct Item {
     pub is: Option<(String, Value)>,
 }
 
+/// What proves who somebody is does not go over the net in the open.
+fn safe(server: &str) -> Result<(), Wrong> {
+    if ["https://", "http://127.0.0.1:", "http://localhost:"].iter().any(|s| server.starts_with(s)) { Ok(()) } else { Err(Wrong::Offline) }
+}
+
 async fn ask(server: &str, method: &str, path: &str, token: &str, body: Option<Value>) -> Result<Value, Wrong> {
-    // what proves who somebody is does not go over the net in the open
-    if !["https://", "http://127.0.0.1:", "http://localhost:"].iter().any(|s| server.starts_with(s)) {
-        return Err(Wrong::Offline);
-    }
+    safe(server)?;
     let url = format!("{}/api/v1{path}", server.trim_end_matches('/'));
     let mut a = Ask { url, method: method.into(), ..Default::default() };
     if let Some(b) = body {
@@ -108,6 +113,7 @@ async fn ask(server: &str, method: &str, path: &str, token: &str, body: Option<V
         "wait" => Wrong::Wait,
         "session" => Wrong::SignedOut,
         "changed" => Wrong::Changed,
+        "large" | "full" => Wrong::Full,
         // a proxy that cannot reach it
         _ if matches!(r.status, 502..=504) => Wrong::Offline,
         _ => Wrong::Server,
@@ -254,6 +260,41 @@ impl Session {
         let id = self.id(name);
         let data = value.map(|v| keys::lock(&self.key, &id, json!({ "name": name, "value": v }).to_string().as_bytes()));
         self.ask("PUT", &format!("/items/{id}"), Some(json!({ "base": base, "data": data }))).await?["version"].as_i64().ok_or(Wrong::Server)
+    }
+
+    async fn file(&self, method: &str, id: &str, body: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Wrong> {
+        let url = format!("{}/api/v1/files/{id}", self.server.trim_end_matches('/'));
+        safe(&self.server)?;
+        let mut a = Ask { url, method: method.into(), body, ..Default::default() }.header("Authorization", &format!("Bearer {}", self.token));
+        if a.body.is_some() {
+            a = a.header("Content-Type", "application/octet-stream");
+        }
+        let r = splash_net::ask(a).await.map_err(|_| Wrong::Offline)?;
+        match r.status {
+            200..=299 => Ok(Some(r.body)),
+            404 => Ok(None),
+            401 => Err(Wrong::SignedOut),
+            413 | 507 => Err(Wrong::Full),
+            502..=504 => Err(Wrong::Offline),
+            _ => Err(Wrong::Server),
+        }
+    }
+
+    /// Keeps a file: a picture, up to about 8 MB. It is never changed;
+    /// another picture gets another name.
+    pub async fn put_file(&self, name: &str, plain: &[u8]) -> Result<(), Wrong> {
+        let id = keys::item(&self.key, &format!("file/{name}"));
+        self.file("PUT", &id, Some(keys::lock_bytes(&self.key, &id, plain))).await.map(drop)
+    }
+
+    /// None: it is not there, or not from us.
+    pub async fn get_file(&self, name: &str) -> Result<Option<Vec<u8>>, Wrong> {
+        let id = keys::item(&self.key, &format!("file/{name}"));
+        Ok(self.file("GET", &id, None).await?.and_then(|b| keys::open_bytes(&self.key, &id, &b)))
+    }
+
+    pub async fn remove_file(&self, name: &str) -> Result<(), Wrong> {
+        self.file("DELETE", &keys::item(&self.key, &format!("file/{name}")), None).await.map(drop)
     }
 
     pub fn to_text(&self) -> String {

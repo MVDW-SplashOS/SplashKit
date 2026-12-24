@@ -80,13 +80,21 @@ pub fn from_code(address: &str, code: &str) -> Option<Pair> {
 
 /// Locks something; `about` has to be the same to open it.
 pub fn lock(key: &Key, about: &str, plain: &[u8]) -> String {
-    let nonce = random::<24>();
-    let sealed = XChaCha20Poly1305::new(key.into()).encrypt(XNonce::from_slice(&nonce), Payload { msg: plain, aad: about.as_bytes() }).expect("it is not that long");
-    STANDARD.encode([&nonce[..], &sealed].concat())
+    STANDARD.encode(lock_bytes(key, about, plain))
 }
 
 pub fn open(key: &Key, about: &str, locked: &str) -> Option<Vec<u8>> {
-    let all = STANDARD.decode(locked).ok()?;
+    open_bytes(key, about, &STANDARD.decode(locked).ok()?)
+}
+
+/// The same for a file.
+pub fn lock_bytes(key: &Key, about: &str, plain: &[u8]) -> Vec<u8> {
+    let nonce = random::<24>();
+    let sealed = XChaCha20Poly1305::new(key.into()).encrypt(XNonce::from_slice(&nonce), Payload { msg: plain, aad: about.as_bytes() }).expect("it is not that long");
+    [&nonce[..], &sealed].concat()
+}
+
+pub fn open_bytes(key: &Key, about: &str, all: &[u8]) -> Option<Vec<u8>> {
     let (nonce, sealed) = all.split_at_checked(24)?;
     XChaCha20Poly1305::new(key.into()).decrypt(XNonce::from_slice(nonce), Payload { msg: sealed, aad: about.as_bytes() }).ok()
 }

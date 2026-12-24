@@ -5,6 +5,8 @@
 //!
 //! The server (SplashCloud) cannot read what is in an account: see [`keys`].
 
+#[cfg(not(target_os = "emscripten"))]
+pub mod here;
 pub mod keys;
 mod pages;
 mod session;

@@ -39,6 +39,15 @@ fn a_life() {
         let b = Session::sign_in(&server, &email, "a newer password", &web).await.unwrap();
         assert!(b.items(0).await.unwrap().1.iter().any(|i| i.is == Some(("kept".into(), json!(1)))));
 
+        // files, larger than an item can be
+        let picture: Vec<u8> = (0..2_000_000).map(|i| (i % 253) as u8).collect();
+        a.put_file("one", &picture).await.unwrap();
+        assert!(b.get_file("one").await.unwrap() == Some(picture));
+        assert_eq!(b.get_file("two").await, Ok(None));
+        b.remove_file("one").await.unwrap();
+        assert_eq!(a.get_file("one").await, Ok(None));
+        assert_eq!(a.put_file("big", &vec![0; 9 << 20]).await, Err(Wrong::Full));
+
         // forgotten
         assert_eq!(Session::rescue(&server, &email, "nonsense", "the third password", &web).await.unwrap_err(), Wrong::Code);
         let c = Session::rescue(&server, &email, &code, "the third password", &web).await.unwrap();
