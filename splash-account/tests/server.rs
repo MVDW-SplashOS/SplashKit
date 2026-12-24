@@ -3,7 +3,9 @@
 //! (with SIGN_UP=open; without the variable there is nothing to do)
 use gtk::glib;
 use serde_json::json;
+use splash_account::sync::{apps_of, for_device, sync, Memory, Thing};
 use splash_account::{Me, Session, Wrong};
+use std::{cell::RefCell, rc::Rc};
 
 #[test]
 fn a_life() {
@@ -52,4 +54,59 @@ fn a_life() {
         c.delete("the fourth password").await.unwrap();
         assert_eq!(c.items(0).await.unwrap_err(), Wrong::SignedOut);
     });
+}
+
+/// Two devices and one setting.
+#[test]
+fn shared() {
+    let Ok(server) = std::env::var("SPLASH_CLOUD") else { return };
+    // (each test its own context)
+    let c = glib::MainContext::new();
+    c.with_thread_default(|| c.block_on(async move {
+        let email = format!("shared-{}@example.org", glib::real_time());
+        let me = |name: &str| Me { name: name.into(), browser: false };
+        let a = Session::create(&server, &email, "Ann", "a long password", &me("Laptop")).await.unwrap().0;
+        let b = Session::sign_in(&server, &email, "a long password", &me("Desktop")).await.unwrap();
+        let (on_a, on_b) = (Rc::new(RefCell::new(Some(json!("dark")))), Rc::new(RefCell::new(Some(json!("light")))));
+        let thing = |at: &Rc<RefCell<Option<serde_json::Value>>>| {
+            let (g, s) = (at.clone(), at.clone());
+            [Thing { name: "setting/colour".into(), get: Box::new(move || g.borrow().clone()), set: Box::new(move |v| drop(s.replace(v.cloned()))) }]
+        };
+        let (ta, tb) = (thing(&on_a), thing(&on_b));
+        let (mut ma, mut mb) = (Memory::new(), Memory::new());
+        sync(&a, &ta, &mut ma).await.unwrap();
+        // the second device gets what the account has
+        sync(&b, &tb, &mut mb).await.unwrap();
+        assert_eq!(*on_b.borrow(), Some(json!("dark")));
+        on_b.replace(Some(json!("blue")));
+        sync(&b, &tb, &mut mb).await.unwrap();
+        sync(&a, &ta, &mut ma).await.unwrap();
+        assert_eq!(*on_a.borrow(), Some(json!("blue")));
+        // taken away on one, on both; and new again
+        on_a.replace(None);
+        sync(&a, &ta, &mut ma).await.unwrap();
+        sync(&b, &tb, &mut mb).await.unwrap();
+        assert_eq!(*on_b.borrow(), None);
+        on_b.replace(Some(json!("red")));
+        sync(&b, &tb, &mut mb).await.unwrap();
+        sync(&a, &ta, &mut ma).await.unwrap();
+        assert_eq!(*on_a.borrow(), Some(json!("red")));
+
+        // an app for the other one
+        let id = b.devices().await.unwrap().iter().find(|d| d.this).unwrap().id;
+        assert!(a.shelves().await.unwrap().is_empty());
+        b.put(&apps_of(id), 0, Some(&json!([{ "id": "org.gimp.GIMP", "name": "GIMP" }]))).await.unwrap();
+        let shelf = a.shelves().await.unwrap().remove(0);
+        assert_eq!((shelf.device.name.as_str(), shelf.apps), ("Desktop", vec![("org.gimp.GIMP".to_string(), "GIMP".to_string())]));
+        for _ in 0..2 {
+            a.send_app("org.example.App", id, "Laptop").await.unwrap();
+            a.send_app("org.example.App", id, "Laptop").await.unwrap();
+            let sent = for_device(&b.items(0).await.unwrap().1, id);
+            assert_eq!(sent.iter().map(|s| (s.app.as_str(), s.from.as_str())).collect::<Vec<_>>(), [("org.example.App", "Laptop")]);
+            b.received(&sent[0]).await.unwrap();
+            b.received(&sent[0]).await.unwrap();
+            assert!(for_device(&b.items(0).await.unwrap().1, id).is_empty());
+        }
+        a.delete("a long password").await.unwrap();
+    })).unwrap();
 }

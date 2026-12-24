@@ -227,11 +227,16 @@ impl Account {
         });
     }
 
+    /// Where the reader is: `safety` may be in a dialog over `who`.
+    fn say(&self, text: &str) {
+        toast(if self.safety.is_mapped() { &self.safety } else { &self.who }, text);
+    }
+
     fn wrong(&self, e: Wrong) {
         if e == Wrong::SignedOut {
             self.set(None);
         }
-        toast(&self.who, &e.to_string());
+        self.say(&e.to_string());
     }
 
     fn show(&self) {
@@ -393,7 +398,7 @@ impl Account {
             let s = a.session().ok_or("")?;
             s.change_password(&v[0], &v[1]).await.map_err(own)?;
             a.list().await;
-            toast(&a.who, "The password is changed");
+            a.say("The password is changed");
             Ok(())
         });
         form("Change Password", "Your other devices have to sign in again.", &[("Password", true, ""), ("New Password", true, ""), ("New Password Again", true, "")], "Change Password", "suggested-action", go).dialog.present(Some(&self.who));
@@ -412,7 +417,7 @@ impl Account {
         let go = self.go(|a, v| async move {
             a.session().ok_or("")?.delete(&v[0]).await.map_err(own)?;
             a.set(None);
-            toast(&a.who, "The account is deleted");
+            a.say("The account is deleted");
             Ok(())
         });
         form("Delete Account", "The account and everything in it goes away for good. What is on your devices stays there.", &[("Password", true, "")], "Delete Account", "destructive-action", go).dialog.present(Some(&self.who));
@@ -445,7 +450,7 @@ impl Account {
             // also without a connection: it goes from here in any case
             me.set(None);
             if r.is_err() {
-                toast(&me.who, "Signed out here. The server will notice later.");
+                me.say("Signed out here. The server will notice later.");
             }
         });
     }
