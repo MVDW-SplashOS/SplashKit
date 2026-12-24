@@ -1,0 +1,55 @@
+//! An account on a real SplashCloud, from two devices:
+//!   SPLASH_CLOUD=http://127.0.0.1:8080 cargo test -p splash-account --test server
+//! (with SIGN_UP=open; without the variable there is nothing to do)
+use gtk::glib;
+use serde_json::json;
+use splash_account::{Me, Session, Wrong};
+
+#[test]
+fn a_life() {
+    let Ok(server) = std::env::var("SPLASH_CLOUD") else { return };
+    glib::MainContext::default().block_on(async move {
+        let email = format!("test-{}@example.org", glib::real_time());
+        let (laptop, web) = (Me { name: "Laptop".into(), browser: false }, Me { name: "Web".into(), browser: true });
+        let (a, code) = Session::create(&server, &email, "Ann", "a long password", &laptop).await.unwrap();
+        assert_eq!(Session::create(&server, &email, "Ann", "a long password", &laptop).await.unwrap_err(), Wrong::Taken);
+        assert_eq!(Session::sign_in(&server, &email, "another password", &web).await.unwrap_err(), Wrong::Password);
+        assert!(Session::from_text(&a.to_text()).unwrap() == a);
+
+        // what one keeps the other can read
+        let b = Session::sign_in(&server, &email, "a long password", &web).await.unwrap();
+        let v = a.put("apps", 0, Some(&json!(["org.gimp.GIMP"]))).await.unwrap();
+        let (clock, items) = b.items(0).await.unwrap();
+        assert_eq!((clock, items.len(), items[0].is.clone()), (v, 1, Some(("apps".into(), json!(["org.gimp.GIMP"])))));
+        let w = b.put("apps", v, Some(&json!([]))).await.unwrap();
+        assert_eq!(a.put("apps", v, Some(&json!(["x"]))).await, Err(Wrong::Changed));
+        a.put("apps", w, None).await.unwrap();
+        let (_, items) = b.items(w).await.unwrap();
+        assert_eq!((items[0].id.clone(), items[0].is.clone()), (a.id("apps"), None));
+        a.put("kept", 0, Some(&json!(1))).await.unwrap();
+
+        let d = a.devices().await.unwrap();
+        assert_eq!(d.iter().filter(|d| d.this).map(|d| (d.name.as_str(), d.browser)).collect::<Vec<_>>(), [("Laptop", false)]);
+
+        // the password is changed: the other one is out, and with the new one all is there
+        a.change_password("a long password", "a newer password").await.unwrap();
+        assert_eq!(b.items(0).await.unwrap_err(), Wrong::SignedOut);
+        let b = Session::sign_in(&server, &email, "a newer password", &web).await.unwrap();
+        assert!(b.items(0).await.unwrap().1.iter().any(|i| i.is == Some(("kept".into(), json!(1)))));
+
+        // forgotten
+        assert_eq!(Session::rescue(&server, &email, "nonsense", "the third password", &web).await.unwrap_err(), Wrong::Code);
+        let c = Session::rescue(&server, &email, &code, "the third password", &web).await.unwrap();
+        assert!(c.items(0).await.unwrap().1.iter().any(|i| i.is == Some(("kept".into(), json!(1)))));
+        let newer = c.new_code("the third password").await.unwrap();
+        assert_eq!(Session::rescue(&server, &email, &code, "the fourth password", &web).await.unwrap_err(), Wrong::Code);
+        assert!(Session::rescue(&server, &email, &newer, "the fourth password", &web).await.is_ok());
+
+        let mut c = Session::sign_in(&server, &email, "the fourth password", &web).await.unwrap();
+        c.rename("Anna").await.unwrap();
+        c.refresh().await.unwrap();
+        assert_eq!(c.name, "Anna");
+        c.delete("the fourth password").await.unwrap();
+        assert_eq!(c.items(0).await.unwrap_err(), Wrong::SignedOut);
+    });
+}

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["splash-net", "splash-store", "splash-ui"]
+members = ["splash-account", "splash-net", "splash-store", "splash-ui"]
 
 [workspace.package]
 edition = "2021"
@@ -12,3 +12,9 @@ repository = "https://github.com/MVDW-SplashOS/SplashKit"
 gtk = { package = "gtk4", version = "0.9", features = ["v4_12"] }
 adw = { package = "libadwaita", version = "0.7", features = ["v1_5"] }
 glib = { version = "0.20", features = ["v2_72"] }
+
+# made to be slow, but not that slow
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
