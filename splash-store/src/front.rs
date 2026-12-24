@@ -93,12 +93,13 @@ pub async fn load(from: &str) -> Result<(Front, String), String> {
     Ok((front, text))
 }
 
-/// `service` is [`REVIEWS`], or what stands in for it.
+/// `service` is [`REVIEWS`], or what stands in for it: a file, or a folder
+/// (ending in /) with the reviews of each app.
 pub async fn reviews(service: &str, app: &str, version: &str) -> Result<Vec<Review>, String> {
     let locale = glib::language_names().first().map(|l| l.split('.').next().unwrap_or("en_US").to_string()).filter(|l| l != "C").unwrap_or("en_US".into());
     // the service wants a mark of who asks; everybody here is the same nobody
     let ask = json!({"user_hash": "0".repeat(40), "app_id": app, "locale": locale, "distro": "SplashOS", "version": if version.is_empty() { "unknown" } else { version }, "limit": 30});
-    let ask = if service.starts_with("file:") { Ask::get(service) } else { Ask::json("POST", service, ask.to_string()) };
+    let ask = if service.ends_with('/') { Ask::get(&format!("{service}{app}")) } else if service.starts_with("file:") { Ask::get(service) } else { Ask::json("POST", service, ask.to_string()) };
     let a = splash_net::ask(ask).await?;
     if !matches!(a.status, 0 | 200) {
         return Err(format!("reviews: {}", a.status));

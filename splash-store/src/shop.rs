@@ -53,6 +53,14 @@ pub struct About {
     pub metadata: String,
 }
 
+impl About {
+    /// From the server of the website, whose address is `base`.
+    pub async fn web(base: &str, id: &str) -> Option<About> {
+        let v: serde_json::Value = serde_json::from_slice(&splash_net::get(&format!("{base}/about/{id}")).await.ok()?).ok()?;
+        Some(About { download: v["download"].as_u64()?, disk: v["disk"].as_u64()?, metadata: v["metadata"].as_str()?.into() })
+    }
+}
+
 pub type Later<T> = Pin<Box<dyn Future<Output = T>>>;
 
 /// Where the pages are shown.

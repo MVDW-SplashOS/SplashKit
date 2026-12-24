@@ -207,6 +207,10 @@ pub fn strip(title: &str, all: All, space: i32, things: &[gtk::Widget]) -> gtk::
 /// What is wider than the window, with a button at each side that has more.
 pub fn sideways(row: &impl IsA<gtk::Widget>) -> gtk::Overlay {
     let view = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::Never).child(row).build();
+    // up and down is for the page it is on
+    for c in view.observe_controllers().iter::<glib::Object>().flatten().filter_map(|c| c.downcast::<gtk::EventControllerScroll>().ok()) {
+        c.set_flags(gtk::EventControllerScrollFlags::HORIZONTAL | gtk::EventControllerScrollFlags::KINETIC);
+    }
     let over = gtk::Overlay::builder().child(&view).build();
     let at = view.hadjustment();
     for (icon, tip, way, side) in [("go-previous-symbolic", "Back", -1.0, gtk::Align::Start), ("go-next-symbolic", "More", 1.0, gtk::Align::End)] {

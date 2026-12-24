@@ -394,7 +394,9 @@ impl App {
         let langs = langs.to_vec();
         if let Stock::Web(base) = &self.source.stock {
             let xml = splash_net::get(&format!("{base}/app/{}.xml", self.id)).await;
-            return xml.ok().and_then(|x| String::from_utf8(x).ok()).and_then(|x| details(&x, &langs)).unwrap_or_default();
+            // the pictures are with the server too: some of their hosts let no page read them
+            let xml = xml.ok().and_then(|x| String::from_utf8(x).ok()).map(|x| x.replace(">media:", &format!(">{base}/media/")));
+            return xml.and_then(|x| details(&x, &langs)).unwrap_or_default();
         }
         let me = self.clone();
         gio::spawn_blocking(move || me.details(&langs)).await.ok().flatten().unwrap_or_default()
