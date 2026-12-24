@@ -1,0 +1,12 @@
+[package]
+name = "splash-ui"
+version = "0.1.0"
+description = "What every SplashOS app starts with"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+gtk.workspace = true
+adw.workspace = true
+glib.workspace = true
