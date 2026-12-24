@@ -74,7 +74,7 @@ async fn add(kind: &str, values: &[(&'static str, String)]) -> Result<remote::Re
     let (name, options) = remote::options(k, &values.iter().cloned().collect::<HashMap<_, _>>(), &PathBuf::from("/none"))?;
     let s = Setup::start(|_| {}).await?;
     s.sign_in(k, options, |q| async move { panic!("asked {q:?}") }).await?;
-    s.keep(&name)
+    s.keep(&name, "")
 }
 
 #[test]

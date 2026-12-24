@@ -71,7 +71,8 @@ pub struct Kind {
     pub cloud: bool,
     /// signs in on a web page
     pub browser: bool,
-    /// rclone's name for it, and what always goes with it
+    /// rclone's name for it, and what always goes with it. The addresses to
+    /// sign in ask which account: it can be the second one there
     backend: &'static str,
     fixed: &'static [(&'static str, &'static str)],
     pub fields: &'static [Field],
@@ -103,12 +104,12 @@ const HOST: Field = field("host", "Address", Input::Text).needed();
 
 pub static KINDS: &[Kind] = &[
     Kind {
-        id: "drive", label: "Google Drive", about: "", icon: Icon::Logo(include_bytes!("../logos/drive.svg")), cloud: true, browser: true, backend: "drive", fixed: &[("scope", "drive")],
+        id: "drive", label: "Google Drive", about: "", icon: Icon::Logo(include_bytes!("../logos/drive.svg")), cloud: true, browser: true, backend: "drive", fixed: &[("scope", "drive"), ("auth_url", "https://accounts.google.com/o/oauth2/auth?prompt=select_account")],
         fields: &[field("client_id", "Own Client ID", Input::Text).more(), field("client_secret", "Client Secret", Input::Secret).more()],
         note: "You sign in through rclone, the program that reaches your files. Google is closing the sign-in all users of rclone share. If Google refuses it, make a client ID of your own and fill it in under More.",
     },
-    Kind { id: "dropbox", label: "Dropbox", about: "", icon: Icon::Logo(include_bytes!("../logos/dropbox.svg")), cloud: true, browser: true, backend: "dropbox", fixed: &[], fields: &[], note: "" },
-    Kind { id: "onedrive", label: "OneDrive", about: "", icon: Icon::Logo(include_bytes!("../logos/onedrive.svg")), cloud: true, browser: true, backend: "onedrive", fixed: &[], fields: &[], note: "" },
+    Kind { id: "dropbox", label: "Dropbox", about: "", icon: Icon::Logo(include_bytes!("../logos/dropbox.svg")), cloud: true, browser: true, backend: "dropbox", fixed: &[("auth_url", "https://www.dropbox.com/oauth2/authorize?force_reauthentication=true")], fields: &[], note: "" },
+    Kind { id: "onedrive", label: "OneDrive", about: "", icon: Icon::Logo(include_bytes!("../logos/onedrive.svg")), cloud: true, browser: true, backend: "onedrive", fixed: &[("auth_url", "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?prompt=select_account")], fields: &[], note: "" },
     Kind {
         id: "iclouddrive", label: "iCloud Drive", about: "Experimental", icon: Icon::Logo(include_bytes!("../logos/iclouddrive.png")), cloud: true, browser: false, backend: "iclouddrive", fixed: &[("service", "drive")],
         fields: &[field("apple_id", "Apple Account", Input::Text).needed(), field("password", "Password", Input::Secret).needed()],
@@ -300,9 +301,16 @@ pub struct Remote {
     pub user: String,
     /// the switch in Settings: Files shows it
     pub shown: bool,
+    /// which of the accounts in Settings it belongs to
+    pub account: String,
 }
 
 impl Remote {
+    /// One that is in no list, for tests.
+    pub fn new(name: &str, kind: &'static Kind, account: &str, shown: bool) -> Remote {
+        Remote { name: name.into(), kind, fs: format!("{name}:"), host: String::new(), user: String::new(), shown, account: account.into() }
+    }
+
     pub fn path(&self) -> PathBuf {
         mounts().join(&self.name)
     }
@@ -314,6 +322,7 @@ impl Remote {
 
 /// Ours, between rclone's options, which leaves it alone.
 const SHOWN: &str = "splash_files";
+const ACCOUNT: &str = "splash_account";
 
 /// What is linked. Follow it to hear of changes.
 pub fn file() -> PathBuf {
@@ -373,7 +382,7 @@ fn parse(text: &str) -> Vec<Remote> {
         let (backend, vendor) = (get("type")?, get("vendor").unwrap_or_default());
         let kind = KINDS.iter().find(|k| k.backend == backend && k.fixed.iter().all(|(a, b)| *a != "vendor" || *b == vendor))?;
         let fs = format!("{name}:{}", get("folder").unwrap_or_default());
-        Some(Remote { name, kind, fs, host: get("host").or(get("url")).unwrap_or_default(), user: get("user").unwrap_or_default(), shown: get(SHOWN).as_deref() != Some("false") })
+        Some(Remote { name, kind, fs, host: get("host").or(get("url")).unwrap_or_default(), user: get("user").unwrap_or_default(), shown: get(SHOWN).as_deref() != Some("false"), account: get(ACCOUNT).unwrap_or_default() })
     };
     sections(text).into_iter().filter_map(of).collect()
 }
@@ -735,8 +744,8 @@ impl Setup {
         self.call("operations/list", json!({"fs": format!("{NAME}:{folder}"), "remote": ""})).await.map(|_| ())
     }
 
-    /// Keep it, under this name or one like it.
-    pub fn keep(&self, name: &str) -> Result<Remote, String> {
+    /// Keep it, under this name or one like it. `account`: see [`Remote`].
+    pub fn keep(&self, name: &str, account: &str) -> Result<Remote, String> {
         let fail = |e: std::io::Error| e.to_string();
         let new = std::fs::read_to_string(self.dir.join("conf")).map_err(fail)?;
         let lines = sections(&new).into_iter().find(|(n, _)| n == NAME).ok_or("rclone gave nothing back")?.1;
@@ -745,7 +754,8 @@ impl Setup {
         let taken: Vec<String> = sections(&old).into_iter().map(|s| s.0).collect();
         let name = free_name(name, &taken);
         let sep = if old.is_empty() || old.ends_with("\n\n") { "" } else { "\n" };
-        save(&format!("{old}{sep}[{name}]\n{lines}")).map_err(fail)?;
+        let own = if account.is_empty() { String::new() } else { format!("{ACCOUNT} = {account}\n") };
+        save(&format!("{old}{sep}[{name}]\n{lines}{own}")).map_err(fail)?;
         list().into_iter().find(|r| r.name == name).ok_or_else(|| "It was not saved".into())
     }
 }
@@ -843,10 +853,11 @@ mod tests {
 
     #[test]
     fn the_file() {
-        let text = "# mine\n[me@nas]\ntype = sftp\nhost = nas\nuser = me\nfolder = /srv\n\n[Cloud]\ntype = webdav\nvendor = nextcloud\nurl = https://h\n\n[Odd]\ntype = alias\n[DAV]\ntype = webdav\nvendor = other\nfolder = `a#b`\n";
+        let text = "# mine\n[me@nas]\ntype = sftp\nhost = nas\nuser = me\nfolder = /srv\n\n[Cloud]\ntype = webdav\nvendor = nextcloud\nurl = https://h\n\n[Odd]\ntype = alias\nsplash_account = odd\n[DAV]\ntype = webdav\nvendor = other\nfolder = `a#b`\n";
         let r = parse(text);
         assert_eq!(r.iter().map(|r| (r.name.as_str(), r.kind.id, r.fs.as_str())).collect::<Vec<_>>(), [("me@nas", "ssh", "me@nas:/srv"), ("Cloud", "nextcloud", "Cloud:"), ("DAV", "webdav", "DAV:a#b")]);
-        assert!(r.iter().all(|r| r.shown));
+        assert!(r.iter().all(|r| r.shown && r.account.is_empty()));
+        assert_eq!(parse("[Google Drive Work]\ntype = drive\nsplash_account = google-2\n")[0].account, "google-2");
         let off = marked(text, "Cloud", false);
         assert_eq!(parse(&off).iter().map(|r| r.shown).collect::<Vec<_>>(), [true, false, true]);
         assert_eq!(parse(&marked(&off, "Cloud", true)), r);

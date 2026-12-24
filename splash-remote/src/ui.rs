@@ -59,7 +59,24 @@ fn dialog(title: &str) -> (adw::Dialog, adw::NavigationView) {
 /// Sign in to one kind, with what is known already ([`crate::Address::values`]).
 pub fn add(parent: &impl IsA<gtk::Widget>, k: &'static Kind, values: HashMap<&'static str, String>, done: Done) -> adw::Dialog {
     let (d, nav) = dialog(k.label);
-    nav.add(&form(&d, &nav, k, values, done));
+    nav.add(&form(&d, &nav, k, values, Owner::default(), done));
+    d.present(Some(parent));
+    d
+}
+
+/// Whose it will be, when somebody has more than one account.
+#[derive(Clone, Default)]
+struct Owner {
+    account: String,
+    /// "Work"
+    name: String,
+}
+
+/// Link this service to an account of Settings. Its folder gets the name of
+/// the account too.
+pub fn link(parent: &impl IsA<gtk::Widget>, k: &'static Kind, account: &str, name: &str, done: Done) -> adw::Dialog {
+    let (d, nav) = dialog(k.label);
+    nav.add(&form(&d, &nav, k, HashMap::new(), Owner { account: account.into(), name: name.into() }, done));
     d.present(Some(parent));
     d
 }
@@ -76,7 +93,7 @@ pub fn choose(parent: &impl IsA<gtk::Widget>, title: &str, kinds: impl Iterator<
         let (dialog, n, done) = (d.downgrade(), nav.downgrade(), done.clone());
         row.connect_activated(move |_| {
             if let (Some(d), Some(n)) = (dialog.upgrade(), n.upgrade()) {
-                n.push(&form(&d, &n, k, HashMap::new(), done.clone()));
+                n.push(&form(&d, &n, k, HashMap::new(), Owner::default(), done.clone()));
             }
         });
         group.add(&row);
@@ -98,7 +115,7 @@ pub fn choose(parent: &impl IsA<gtk::Widget>, title: &str, kinds: impl Iterator<
                 let (dialog, n, done) = (dialog.clone(), n.clone(), done.clone());
                 row.connect_activated(move |_| {
                     if let (Some(d), Some(n)) = (dialog.upgrade(), n.upgrade()) {
-                        n.push(&form(&d, &n, k, at.values(), done.clone()));
+                        n.push(&form(&d, &n, k, at.values(), Owner::default(), done.clone()));
                     }
                 });
                 near.add(&row);
@@ -110,7 +127,7 @@ pub fn choose(parent: &impl IsA<gtk::Widget>, title: &str, kinds: impl Iterator<
     d
 }
 
-fn form(dialog: &adw::Dialog, nav: &adw::NavigationView, k: &'static Kind, values: HashMap<&'static str, String>, done: Done) -> adw::NavigationPage {
+fn form(dialog: &adw::Dialog, nav: &adw::NavigationView, k: &'static Kind, values: HashMap<&'static str, String>, owner: Owner, done: Done) -> adw::NavigationPage {
     let c = column();
     let main = adw::PreferencesGroup::new();
     let extra = adw::ExpanderRow::builder().title("More").build();
@@ -195,9 +212,10 @@ fn form(dialog: &adw::Dialog, nav: &adw::NavigationView, k: &'static Kind, value
         match crate::options(k, &values, &glib::home_dir().join(".ssh")) {
             Ok((name, options)) => {
                 problem.set_visible(false);
-                let (problem, done) = (problem.clone(), done.clone());
+                let name = if owner.name.is_empty() { name } else { format!("{name} {}", owner.name) };
+                let (problem, done, account) = (problem.clone(), done.clone(), owner.account.clone());
                 glib::spawn_future_local(async move {
-                    if let Err(e) = sign_in(&dialog, &nav, k, name, options, done).await {
+                    if let Err(e) = sign_in(&dialog, &nav, k, (name, account), options, done).await {
                         problem.set_label(&e);
                         problem.set_visible(!e.is_empty());
                         to_top(&problem);
@@ -215,7 +233,7 @@ fn form(dialog: &adw::Dialog, nav: &adw::NavigationView, k: &'static Kind, value
 }
 
 /// The page that waits, until it is linked or it failed.
-async fn sign_in(dialog: &adw::Dialog, nav: &adw::NavigationView, k: &'static Kind, name: String, options: serde_json::Map<String, serde_json::Value>, linked: Done) -> Result<(), String> {
+async fn sign_in(dialog: &adw::Dialog, nav: &adw::NavigationView, k: &'static Kind, (name, account): (String, String), options: serde_json::Map<String, serde_json::Value>, linked: Done) -> Result<(), String> {
     let status = adw::StatusPage::builder().title("Connecting…").build();
     let spinner = gtk::Spinner::builder().spinning(true).width_request(48).height_request(48).halign(gtk::Align::Center).build();
     let again = gtk::Button::builder().label("_Open the Page Again").use_underline(true).halign(gtk::Align::Center).css_classes(["pill"]).visible(false).build();
@@ -274,7 +292,7 @@ async fn sign_in(dialog: &adw::Dialog, nav: &adw::NavigationView, k: &'static Ki
         if given_up.get() {
             return Err(String::new());
         }
-        s.keep(&name)
+        s.keep(&name, &account)
     }
     .await;
     setup.take();
