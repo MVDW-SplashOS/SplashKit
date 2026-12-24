@@ -888,6 +888,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "splash-remote"
+version = "0.1.0"
+dependencies = [
+ "glib",
+ "gtk4",
+ "libadwaita",
+ "libc",
+ "serde_json",
+]
+
+[[package]]
 name = "splash-store-ui"
 version = "0.1.0"
 dependencies = [
