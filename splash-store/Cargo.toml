@@ -1,0 +1,16 @@
+[package]
+name = "splash-store-ui"
+version = "0.1.0"
+description = "The pages of the Store: in the app, and on the website"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+gtk.workspace = true
+adw.workspace = true
+glib.workspace = true
+splash-net = { path = "../splash-net" }
+splash-ui = { path = "../splash-ui" }
+serde_json = "1"
+roxmltree = "0.20"

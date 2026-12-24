@@ -1,0 +1,85 @@
+.page { padding: 12px 18px 36px 18px; }
+.section { padding: 18px 12px 6px 12px; font-size: 0.9em; }
+.badge { background: var(--accent-bg-color); color: var(--accent-fg-color); border-radius: 999px; padding: 1px 7px; font-size: 0.85em; font-weight: bold; }
+
+/* the button of an app */
+.pill-small { border-radius: 999px; padding: 4px 16px; min-height: 22px; font-weight: bold; color: var(--accent-color); background: color-mix(in srgb, var(--accent-bg-color) 16%, transparent); }
+.pill-small:hover { background: color-mix(in srgb, var(--accent-bg-color) 26%, transparent); }
+.pill-small.large { padding: 6px 28px; background: var(--accent-bg-color); color: var(--accent-fg-color); }
+.tinted .pill-small.large { background: rgb(255 255 255 / 0.92); color: rgb(0 0 0 / 0.85); }
+.tinted .pill-small.large:hover { background: white; }
+.ring { padding: 2px; min-width: 30px; min-height: 30px; color: var(--accent-color); }
+.tinted .ring { color: inherit; }
+.on-color { background: rgb(0 0 0 / 0.14); color: inherit; }
+
+.shelf > flowboxchild { padding: 6px 12px; border-radius: 18px; }
+gridview.apps { padding: 0 6px 24px 6px; background: none; }
+gridview.apps > child { padding: 6px 12px; border-radius: 18px; }
+.filters { padding: 6px 18px 12px 18px; }
+
+.hero { padding: 0; border-radius: 20px; font-weight: normal; box-shadow: none; }
+.hero-title { font-size: 1.9em; font-weight: 800; }
+.half .hero-title { font-size: 1.5em; }
+.kicker { opacity: 0.8; letter-spacing: 0.04em; }
+.cover-words { padding: 24px 28px; }
+.heroes .cover-words { padding: 28px 60px; }
+/* a picture is dark enough for white words where they are */
+.shade { background: linear-gradient(to top right, rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.08) 55%, transparent); }
+.half .shade { background: linear-gradient(to top, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.62) 32%, transparent 62%); }
+.shade ~ .cover-words { color: white; text-shadow: 0 1px 6px rgb(0 0 0 / 0.45); }
+.hero-icon.big { -gtk-icon-size: 128px; }
+.hero-icon.small { -gtk-icon-size: 64px; }
+.hero-icon { filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.28)); }
+.hero.app .hero-icon { margin: 40px 0 0 60px; }
+.hero.app .cover-words { padding-right: 580px; }
+.peek { border: none; border-radius: 14px 0 0 0; box-shadow: 0 8px 30px rgb(0 0 0 / 0.35); }
+.story-head { border-radius: 20px; }
+.story-text { font-size: 1.15em; line-height: 1.5; }
+.beside > flowboxchild { padding: 0; background: none; }
+
+.strip { padding: 6px 12px; }
+.chart, .chart > row { background: none; padding: 0; }
+.chart > row { border-radius: 12px; padding: 0 8px; }
+.chart > row:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
+.chart-number { font-size: 1.2em; font-weight: 800; }
+
+/* videos */
+.play-badge { padding: 14px; border-radius: 999px; background: rgb(0 0 0 / 0.55); color: white; }
+.film { background: black; border-radius: 14px; }
+.film-start { padding: 18px; -gtk-icon-size: 32px; }
+.film-bar { margin: 12px; padding: 4px 8px; border-radius: 999px; }
+.film-wrong { padding: 8px 16px; border-radius: 999px; }
+
+.detail-head { padding: 24px; border-radius: 24px; }
+.facts > flowboxchild { padding: 6px; }
+.shot { border-radius: 14px; background: color-mix(in srgb, currentColor 7%, transparent); }
+.shot-button { padding: 0; border-radius: 14px; }
+.rating-number { font-size: 3.4em; font-weight: 800; }
+.review { padding: 14px 16px; }
+.category { padding: 18px; border-radius: 14px; color: white; background: #3d3846; }
+.category.create { background: #9141ac; }
+.category.listen { background: #c2185b; }
+.category.play { background: #c01c28; }
+.category.work { background: #1c71d8; }
+.category.socialise { background: #1a7f52; }
+.category.learn { background: #b5500a; }
+.category.develop { background: #3949ab; }
+.category.terminal { background: #26364d; }
+.category.tools { background: #5e5c64; }
+.category:hover { filter: brightness(1.12); }
+
+/* one pane */
+.narrow .page { padding: 6px 12px 24px 12px; }
+.narrow .shelf > flowboxchild, .narrow gridview.apps > child { padding: 6px; }
+.narrow .hero-go { opacity: 0; }
+.narrow .cover-words, .narrow .hero.app .cover-words { padding: 18px; }
+.narrow .hero.app .hero-icon { margin: 18px 0 0 18px; }
+.narrow .peek { opacity: 0; }
+.narrow .category { padding: 12px; }
+.narrow .hero-title { font-size: 1.5em; }
+.narrow .hero-icon.big { -gtk-icon-size: 84px; }
+.narrow .hero-icon.small { -gtk-icon-size: 48px; }
+.narrow .detail-head { padding: 14px; }
+
+/* what to type */
+.commands .subtitle { font-family: monospace; }

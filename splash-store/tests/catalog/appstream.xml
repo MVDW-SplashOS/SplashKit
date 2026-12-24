@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<components version="0.8" origin="splashos">
+  <component type="desktop-application">
+    <id>org.example.Paint</id>
+    <name>Paint</name><name xml:lang="nl">Verf</name>
+    <summary>Draw and paint</summary><summary xml:lang="nl">Teken en schilder</summary>
+    <project_license>GPL-3.0-or-later</project_license>
+    <description><p>A <em>small</em> &amp; quick
+       painting app.</p><ul><li>Layers</li><li>Brushes</li></ul></description>
+    <description xml:lang="nl"><p>Een <em>klein</em> tekenprogramma &amp; meer.</p></description>
+    <developer><name>Example People</name></developer>
+    <url type="homepage">https://example.org</url>
+    <url type="bugtracker">https://example.org/bugs</url>
+    <url type="donation">javascript:alert(1)</url>
+    <categories><category>Graphics</category><category>2DGraphics</category></categories>
+    <keywords><keyword>drawing</keyword></keywords>
+    <branding><color type="primary" scheme_preference="light">#FFCC00</color><color type="primary" scheme_preference="dark">#332200</color></branding>
+    <screenshots>
+      <screenshot><image type="source" width="640" height="640">file://@DIR@/shot.png</image></screenshot>
+      <screenshot type="default"><caption>The canvas</caption>
+        <image type="source" width="640" height="640">file://@DIR@/shot.png</image>
+        <image type="thumbnail" width="320" height="320">file://@DIR@/shot.png</image></screenshot>
+      <screenshot><caption>It moves</caption><video codec="vp9" container="webm">https://example.org/film.webm</video></screenshot>
+    </screenshots>
+    <content_rating type="oars-1.1"><content_attribute id="social-chat">moderate</content_attribute><content_attribute id="money-gambling">none</content_attribute></content_rating>
+    <releases><release version="1.0" timestamp="1700000000"/><release version="2.0" timestamp="1790000000"><description><p>Much faster.</p></description></release></releases>
+    <custom><value key="flathub::verification::verified">true</value><value key="splashos::kind">tweak</value><value key="splashos::note">Starts faster</value></custom>
+    <bundle type="flatpak" runtime="org.gnome.Platform/x86_64/51">app/org.example.Paint/x86_64/stable</bundle>
+  </component><component type="desktop-application">
+    <id>org.example.Paintball</id><name>Paintball</name><summary>Shoot in colour</summary><project_license>LicenseRef-proprietary</project_license>
+    <categories><category>Game</category><category>ActionGame</category></categories>
+    <bundle type="flatpak">app/org.example.Paintball/x86_64/stable</bundle>
+  </component>
+  <component type="desktop"><id>org.example.Chess.desktop</id><name>Chess</name><summary>The board game</summary>
+    <categories><category>Game</category><category>BoardGame</category></categories>
+    <bundle type="flatpak">app/org.example.Chess/x86_64/stable</bundle></component>
+  <component type="desktop-application"><id>org.example.Write</id><name>Write</name><summary>Letters and reports</summary>
+    <categories><category>Office</category></categories><releases><release version="3" date="2026-12-01"/></releases>
+    <bundle type="flatpak">app/org.example.Write/x86_64/stable</bundle></component>
+  <component type="desktop-application"><id>com.splashos.Hello</id><name>Hello</name><summary>Says hello</summary>
+    <categories><category>Utility</category></categories><custom><value key="splashos::kind">own</value></custom>
+    <bundle type="flatpak">app/com.splashos.Hello/x86_64/stable</bundle></component>
+  <component type="console-application"><id>org.example.Term</id><name>Term</name><summary>For the terminal</summary>
+    <categories><category>Development</category></categories><provides><binary>trm</binary><binary>trm-fmt</binary></provides><bundle type="flatpak">app/org.example.Term/x86_64/stable</bundle></component>
+  <component type="addon"><id>org.example.Paint.Brushes</id><name>Brushes</name><summary>More brushes</summary><extends>org.example.Paint</extends>
+    <bundle type="flatpak">runtime/org.example.Paint.Brushes/x86_64/stable</bundle></component>
+  <component type="runtime"><id>org.gnome.Platform</id><name>Platform</name><summary>x</summary><bundle type="flatpak">runtime/org.gnome.Platform/x86_64/51</bundle></component>
+</components>

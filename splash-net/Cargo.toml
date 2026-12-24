@@ -1,0 +1,14 @@
+[package]
+name = "splash-net"
+version = "0.1.0"
+description = "Files and pictures from the web: with curl on the system, by the browser on the website"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+gtk.workspace = true
+glib.workspace = true
+
+[target.'cfg(target_os = "emscripten")'.dependencies]
+async-channel = "2"

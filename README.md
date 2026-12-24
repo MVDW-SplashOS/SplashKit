@@ -5,6 +5,8 @@ What the apps of SplashOS, the system and [the website](https://github.com/MVDW-
 | | |
 |---|---|
 | `splash-ui` | What every app starts with: the application, its stylesheet, actions, the about dialog, a file with settings |
+| `splash-net` | Files and pictures from the web: with curl on the system, by the browser on the website |
+| `splash-store` | The Store: its front page, categories, search and the page of an app. The crate is `splash-store-ui`; `splash-store` is the app |
 
 ## Using it
 
@@ -21,8 +23,14 @@ To try a change in an app before pushing it, without touching its files:
 cargo run --config 'patch."https://github.com/MVDW-SplashOS/SplashKit".splash-ui.path="../SplashKit/splash-ui"'
 ```
 
+(the folder of `splash-store-ui` is `splash-store`)
+
 ## What belongs here
 
 Something two of them need. A page that shows things may not know where they come from: it asks through a trait, and the system and the website each have their own answer.
+
+`splash_store_ui::shop::Shop` is such a trait: the Store app answers it with flatpak, the website has no flatpak to ask.
+
+There are no threads in a browser: use `async` and `splash-net` for what takes long, and `gio::spawn_blocking` only in a part that is not for the web.
 
 The versions of gtk-rs are those of the apps, in `Cargo.toml` of the workspace. All of them have to change together, because widgets of two versions do not mix.

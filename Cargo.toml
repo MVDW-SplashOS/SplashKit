@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["splash-ui"]
+members = ["splash-net", "splash-store", "splash-ui"]
 
 [workspace.package]
 edition = "2021"
