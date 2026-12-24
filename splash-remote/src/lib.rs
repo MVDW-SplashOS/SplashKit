@@ -585,6 +585,18 @@ pub async fn close(r: &Remote) -> Result<(), String> {
     .await
 }
 
+/// The address, the user and the password of an account that signed in with
+/// them, for its calendars.
+pub async fn login(r: &Remote) -> Option<(String, String, String)> {
+    let text = std::fs::read_to_string(file()).ok()?;
+    let lines = sections(&text).into_iter().find(|(n, _)| *n == r.name)?.1;
+    let pass = lines.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim() == "pass")?.1.trim().to_string();
+    let p = gio::Subprocess::newv(&["rclone", "reveal", "--", &pass].map(std::ffi::OsStr::new), gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE).ok()?;
+    let out = p.communicate_future(None).await.ok()?.0?;
+    let pass = String::from_utf8_lossy(&out).trim_end_matches('\n').to_string();
+    (p.is_successful() && !pass.is_empty()).then(|| (r.host.clone(), r.user.clone(), pass))
+}
+
 /// Look again at what is there.
 pub async fn refresh(r: &Remote, folder: &Path) {
     let (r, dir) = (r.clone(), folder.strip_prefix(r.path()).unwrap_or(Path::new("")).to_string_lossy().into_owned());
