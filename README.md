@@ -11,6 +11,7 @@ What the apps of SplashOS, the system and [the website](https://github.com/MVDW-
 | `splash-dav` | Calendars of online accounts, through CalDAV or a link. Settings links them; Calendar syncs them |
 | `splash-translate` | Translating text and reading it from pictures, on the computer itself: Mozilla's translation models and PaddleOCR's reading models, downloaded per language, run by Rust. Nothing for the screen. `cargo run --release -p splash-translate --example translate -- nl en "Hallo" picture.png` tries it |
 | `splash-translate-ui` | Its widgets: choosing and downloading languages, and translations painted over a picture. Translate and Camera use them. Not for the web |
+| `splash-v4l` | Pictures from a camera, through Video4Linux. Nothing for the screen. Camera and Passwords use it. Not for the web |
 | `splash-account` | The SplashOS account: making one, signing in, devices, the recovery code, and what is synced. Everything is encrypted before it leaves the device; the server is [SplashCloud](https://github.com/MVDW-SplashOS/SplashCloud) |
 
 ## Using it

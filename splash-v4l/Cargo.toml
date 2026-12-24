@@ -1,0 +1,11 @@
+[package]
+name = "splash-v4l"
+version = "0.1.0"
+description = "Cameras: finding them and getting pictures out of them"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libc = "0.2"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
