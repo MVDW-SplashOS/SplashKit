@@ -1301,6 +1301,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "splash-search-client"
+version = "0.1.0"
+source = "git+https://github.com/MVDW-SplashOS/SplashSearch#ae34c323fdd2e561c87082dc7cd5b5669b71b388"
+dependencies = [
+ "libc",
+ "serde_json",
+]
+
+[[package]]
 name = "splash-store-ui"
 version = "0.1.0"
 dependencies = [
@@ -1311,6 +1320,16 @@ dependencies = [
  "serde_json",
  "splash-net",
  "splash-ui",
+]
+
+[[package]]
+name = "splash-tags"
+version = "0.1.0"
+dependencies = [
+ "glib",
+ "gtk4",
+ "libadwaita",
+ "splash-search-client",
 ]
 
 [[package]]

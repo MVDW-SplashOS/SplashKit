@@ -1,0 +1,13 @@
+[package]
+name = "splash-tags"
+version = "0.1.0"
+description = "The tags of a file: one's own, and what the search sees in it"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+gtk.workspace = true
+adw.workspace = true
+glib.workspace = true
+splash-search-client = { git = "https://github.com/MVDW-SplashOS/SplashSearch" }
