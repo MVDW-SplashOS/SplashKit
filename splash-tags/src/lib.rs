@@ -1,5 +1,5 @@
 //! The words a file is found by in the search: those somebody gives it, and
-//! what splash-search sees in a picture. For the details of a file in Media
+//! what splash-search sees in a picture or a film. For the details of a file in Media
 //! and Files; the app adds [`STYLE`] to its stylesheet.
 
 use adw::prelude::*;
@@ -109,7 +109,7 @@ fn label(tag: &str) -> gtk::Label {
     gtk::Label::builder().label(tag).ellipsize(pango::EllipsizeMode::End).max_width_chars(28).build()
 }
 
-/// For the details of a file or folder. `picture`: also what is seen in it.
+/// For the details of a file or folder. `picture`: also what is seen in it (a film too).
 pub fn group(path: &Path, picture: bool) -> adw::PreferencesGroup {
     let entry = adw::EntryRow::builder().title("Add a Tag").build();
     let add = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("Add").valign(gtk::Align::Center).sensitive(false).css_classes(["flat", "circular"]).build();
@@ -117,7 +117,7 @@ pub fn group(path: &Path, picture: bool) -> adw::PreferencesGroup {
     let says = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["dim-label", "caption"]).build();
     let all = gtk::Button::builder().css_classes(["flat"]).halign(gtk::Align::Start).visible(false).build();
     let t = Rc::new(Tags { path: path.into(), entry, own: wrap(), seen: wrap(), says, all, looking: Default::default() });
-    let group = adw::PreferencesGroup::builder().title("Tags").description(if picture { "Search finds the picture by these words" } else { "Search finds it by these words" }).build();
+    let group = adw::PreferencesGroup::builder().title("Tags").description("Search finds it by these words").build();
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
     list.append(&t.entry);
     let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -207,7 +207,7 @@ impl Tags {
     /// What there is to say about the words below it.
     fn found(&self) {
         self.says.set_visible(self.looking.get() || self.seen.is_visible());
-        self.says.set_label(if self.looking.get() { "Looking at the picture…" } else { "Seen in the picture" });
+        self.says.set_label(if self.looking.get() { "Looking at it…" } else { "What can be seen in it" });
     }
 
     fn look(self: &Rc<Self>) {
