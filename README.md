@@ -9,6 +9,7 @@ What the apps of SplashOS, the system and [the website](https://github.com/MVDW-
 | `splash-store` | The Store: its front page, categories, search and the page of an app. The crate is `splash-store-ui`; `splash-store` is the app |
 | `splash-remote` | Servers (SSH, SMB, WebDAV, FTP) and cloud accounts as folders, through [rclone](https://rclone.org). Settings links the accounts and has a switch for each; Files shows them. Not for the web |
 | `splash-dav` | Calendars of online accounts, through CalDAV or a link. Settings links them; Calendar syncs them |
+| `splash-folder` | Folders with a color and an icon or emoji of their own: how they are kept, drawn and chosen. Files changes them, the desktop shows them. `cargo run -p splash-folder --example sheet -- SplashIcons out.png` draws them all |
 | `splash-translate` | Translating text and reading it from pictures, on the computer itself: Mozilla's translation models and PaddleOCR's reading models, downloaded per language, run by Rust. Nothing for the screen. `cargo run --release -p splash-translate --example translate -- nl en "Hallo" picture.png` tries it |
 | `splash-translate-ui` | Its widgets: choosing and downloading languages, and translations painted over a picture. Translate and Camera use them. Not for the web |
 | `splash-v4l` | Pictures from a camera, through Video4Linux. Nothing for the screen. Camera and Passwords use it. Not for the web |

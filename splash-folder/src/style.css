@@ -1,0 +1,17 @@
+.folder-color { min-width: 30px; min-height: 30px; padding: 0; border-radius: 99px; }
+.folder-color:checked { box-shadow: 0 0 0 2px var(--dialog-bg-color, @dialog_bg_color), 0 0 0 4px var(--accent-color, @accent_color); }
+.folder-icon { min-width: 36px; min-height: 36px; padding: 0; }
+.folder-icon:checked { background: var(--accent-bg-color, @accent_bg_color); color: var(--accent-fg-color, @accent_fg_color); }
+.folder-color.red { background: #ff6b6b; }
+.folder-color.orange { background: #ffa04d; }
+.folder-color.yellow { background: #ffd257; }
+.folder-color.green { background: #63d17c; }
+.folder-color.mint { background: #66dcc0; }
+.folder-color.teal { background: #3fb3bf; }
+.folder-color.indigo { background: #6f86f5; }
+.folder-color.purple { background: #b583f2; }
+.folder-color.pink { background: #ff85bd; }
+.folder-color.brown { background: #c09a78; }
+.folder-color.gray { background: #a9afb8; }
+.folder-color.black { background: #666c75; }
+.folder-color.plain { background: #55bffb; }
